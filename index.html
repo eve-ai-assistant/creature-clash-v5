@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Premium Creature Explorer</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        /* =========================================
+           GLOBAL LOCKDOWN (Zero Defect Constraints)
+           ========================================= */
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100vw; height: 100vh;
+            overflow: hidden;
+            /* Premium Sky Gradient under the Canvas */
+            background: linear-gradient(135deg, #4FC3F7 0%, #E1F5FE 100%);
+            font-family: 'Nunito', sans-serif;
+            touch-action: none;
+            overscroll-behavior: none;
+            position: fixed; /* iOS Scroll Bounce Fix */
+            inset: 0;
+        }
+
+        /* =========================================
+           PREMIUM UI & GLASSMORPHISM
+           ========================================= */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 10;
+            pointer-events: none; /* Allows touch to pass through to joystick zone */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(30px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: flex-start;
+        }
+
+        .profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 16px 8px 8px;
+            border-radius: 40px;
+        }
+
+        .avatar {
+            width: 44px; height: 44px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #81C784, #388E3C);
+            display: flex; justify-content: center; align-items: center;
+            font-size: 22px;
+            box-shadow: inset 0 -4px 0 rgba(0,0,0,0.1), 0 4px 12px rgba(0,0,0,0.2);
+            border: 2px solid white;
+        }
+
+        .info { display: flex; flex-direction: column; }
+        
+        .name { 
+            color: #111; font-weight: 900; font-size: 17px; 
+            line-height: 1; margin-bottom: 4px; letter-spacing: 0.5px;
+        }
+        
+        .type-badge { 
+            color: white; font-weight: 800; font-size: 10px; 
+            background: #4CAF50; padding: 2px 8px; border-radius: 10px;
+            display: inline-block; width: fit-content; text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+            box-shadow: 0 2px 6px rgba(76,175,80,0.4);
+        }
+
+        /* =========================================
+           CONTROLS (Virtual Joystick & Action Button)
+           ========================================= */
+        .bottom-bar {
+            position: absolute;
+            bottom: max(30px, env(safe-area-inset-bottom, 30px));
+            left: max(20px, env(safe-area-inset-left, 20px));
+            right: max(20px, env(safe-area-inset-right, 20px));
+            display: flex;
+            justify-content: flex-end; /* Push button to right */
+            align-items: flex-end;
+        }
+
+        /* Massive invisible zone capturing thumbs on the left half of screen */
+        #touch-zone {
+            position: absolute;
+            bottom: 0; left: 0;
+            width: 50vw; height: 100vh;
+            pointer-events: auto; /* Catch touches */
+            touch-action: none;
+            z-index: 15;
+        }
+
+        #joystick-base {
+            position: absolute;
+            width: 140px; height: 140px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            opacity: 0;
+            pointer-events: none;
+            border: 2px solid rgba(255, 255, 255, 0.7);
+            background: rgba(255, 255, 255, 0.15);
+            transition: opacity 0.2s ease-out;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2), inset 0 0 20px rgba(255,255,255,0.2);
+            z-index: 14;
+        }
+
+        #joystick-knob {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 56px; height: 56px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(135deg, #ffffff 0%, #e0e0e0 100%);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.3), inset 0 -4px 6px rgba(0,0,0,0.1);
+        }
+
+        .btn-jump {
+            width: 80px; height: 80px;
+            border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            color: white; font-weight: 900; font-size: 18px; text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.1s;
+            background: linear-gradient(135deg, rgba(255,255,255,0.4), rgba(255,255,255,0.1));
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.15), inset 0 0 20px rgba(255,255,255,0.2);
+            z-index: 20;
+        }
+
+        .btn-jump:active {
+            transform: scale(0.85);
+            background: rgba(255,255,255,0.6);
+        }
+
+        .tutorial {
+            position: absolute;
+            bottom: max(40px, env(safe-area-inset-bottom, 40px));
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 14px; font-weight: 800; color: rgba(255,255,255,0.8);
+            pointer-events: none;
+            transition: opacity 0.5s;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div class="top-bar">
+            <div class="glass profile">
+                <div class="avatar">🌱</div>
+                <div class="info">
+                    <div class="name">Leafy</div>
+                    <div class="type-badge">GRASS TYPE</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="bottom-bar">
+            <div class="glass btn-jump" id="jump-btn">HOP</div>
+        </div>
+        
+        <div class="tutorial" id="tutorial">Drag Left Screen to Move</div>
+    </div>
+
+    <div id="touch-zone"></div>
+    <div id="joystick-base"><div id="joystick-knob"></div></div>
+
+    <script>
+        /* =========================================================
+           1. IOS SAFARI GESTURE LOCKDOWN
+           ========================================================= */
+        document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+        document.addEventListener('contextmenu', e => e.preventDefault());
+
+        /* =========================================================
+           2. THREE.JS ENGINE & CAMERA SETUP
+           ========================================================= */
+        const scene = new THREE.Scene();
+        // Fog matches the CSS Sky gradient to blend the horizon seamlessly
+        scene.fog = new THREE.FogExp2(0xE1F5FE, 0.015);
+
+        // 2.5D Isometric-style Camera Look
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 1, 150);
+        const camOffset = new THREE.Vector3(14, 16, 14); 
+        const cameraTarget = new THREE.Vector3(0, 0, 0); // Smooth tracking target
+
+        // High-Performance Mobile Renderer (Alpha: true allows CSS sky to show through)
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Limits thermal throttling on Retina
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Premium soft shadows
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        
+        renderer.domElement.style.position = 'absolute';
+        renderer.domElement.style.zIndex = '1';
+        document.body.insertBefore(renderer.domElement, document.getElementById('ui-layer'));
+
+        /* =========================================================
+           3. LIGHTING (Soft & Pokemon-Esque)
+           ========================================================= */
+        scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+        const dirLight = new THREE.DirectionalLight(0xfffaee, 0.85);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        
+        // Tight shadow frustum maps high-res shadows exclusively around the player
+        const d = 12;
+        dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+        scene.add(dirLight.target);
+
+        /* =========================================================
+           4. WORLD GENERATION (Instancing for 60fps)
+           ========================================================= */
+        // Seamless Ground Plane
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(300, 300),
+            new THREE.MeshStandardMaterial({ color: 0x7CB342, roughness: 0.8 })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Instanced Trees
+        const numTrees = 150;
+        const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.35, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0x795548 }), numTrees);
+        const canopies = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.4, 1), new THREE.MeshStandardMaterial({ color: 0x4ADE80, flatShading: true }), numTrees);
+        trunks.castShadow = true; trunks.receiveShadow = true;
+        canopies.castShadow = true; canopies.receiveShadow = true;
+
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < numTrees; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 6 + Math.random() * 80; // Keep player spawn area completely clean
+            const x = Math.cos(angle) * radius;
+            const z = Math.sin(angle) * radius;
+            const scale = 0.5 + Math.random() * 0.8;
+            
+            dummy.position.set(x, 0.6 * scale, z);
+            dummy.scale.setScalar(scale);
+            dummy.rotation.y = Math.random() * Math.PI;
+            dummy.updateMatrix();
+            trunks.setMatrixAt(i, dummy.matrix);
+            
+            dummy.position.set(x, 2.0 * scale, z);
+            dummy.updateMatrix();
+            canopies.setMatrixAt(i, dummy.matrix);
+        }
+        scene.add(trunks); scene.add(canopies);
+
+        // Instanced Clouds casting majestic soft shadows
+        const clouds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 40);
+        clouds.castShadow = true;
+        for(let i=0; i<40; i++) {
+            dummy.position.set((Math.random()-0.5)*150, 25 + Math.random()*10, (Math.random()-0.5)*150);
+            const scale = 3 + Math.random()*5;
+            dummy.scale.set(scale, scale*0.5, scale);
+            dummy.rotation.y = Math.random() * Math.PI;
+            dummy.updateMatrix();
+            clouds.setMatrixAt(i, dummy.matrix);
+        }
+        scene.add(clouds);
+
+        /* =========================================================
+           5. PREMIUM CHARACTER DESIGN ("Leafy")
+           ========================================================= */
+        const creature = new THREE.Group(); // Master offset group
+        scene.add(creature);
+
+        const visualGroup = new THREE.Group(); // Inner group for bobbing/squashing independently
+        creature.add(visualGroup);
+
+        // Ground Contact Shadow
+        const blobShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
+        blobShadow.rotation.x = -Math.PI / 2;
+        blobShadow.position.y = 0.01;
+        scene.add(blobShadow);
+
+        // Squishy Spherical Body
+        const bodyGeo = new THREE.SphereGeometry(0.5, 32, 32);
+        bodyGeo.scale(1, 0.85, 1);
+        const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: 0x81C784, roughness: 0.6 }));
+        body.position.y = 0.425;
+        body.castShadow = true;
+        visualGroup.add(body);
+
+        // Head Leaf
+        const leafGroup = new THREE.Group();
+        leafGroup.position.set(0, 0.85, 0);
+        const leafGeo = new THREE.ConeGeometry(0.15, 0.5, 16);
+        leafGeo.translate(0, 0.25, 0);
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x2E7D32, roughness: 0.5 });
+        const leaf1 = new THREE.Mesh(leafGeo, leafMat); leaf1.rotation.set(0.3, 0, 0.2);
+        const leaf2 = new THREE.Mesh(leafGeo, leafMat); leaf2.rotation.set(-0.3, 0, -0.1); leaf2.scale.setScalar(0.8);
+        leafGroup.add(leaf1, leaf2);
+        visualGroup.add(leafGroup);
+
+        // Expressive Eyes with Anime Highlights
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+        const hlMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const createEye = (x) => {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), eyeMat);
+            eye.position.set(x, 0.5, 0.4);
+            const hl = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), hlMat);
+            hl.position.set(-0.03, 0.03, 0.08);
+            eye.add(hl);
+            return eye;
+        };
+        const leftEye = createEye(-0.2);
+        const rightEye = createEye(0.2);
+        visualGroup.add(leftEye, rightEye);
+
+        // Rosy Blushes
+        const blushMat = new THREE.MeshBasicMaterial({ color: 0xFF8A80 });
+        const createBlush = (x) => {
+            const blush = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 16), blushMat);
+            blush.position.set(x, 0.35, 0.35); blush.scale.z = 0.2;
+            return blush;
+        }
+        visualGroup.add(createBlush(-0.35), createBlush(0.35));
+
+        // Quadruped Feet (Attached directly to base `creature` so they don't squash when body does)
+        const footGeo = new THREE.SphereGeometry(0.15, 16, 16);
+        footGeo.scale(1, 0.6, 1.2);
+        const footMat = new THREE.MeshStandardMaterial({ color: 0x4CAF50, roughness: 0.7 });
+        const feet = [];
+        const offsets = [{x:-0.25, z:0.25}, {x:0.25, z:0.25}, {x:-0.25, z:-0.25}, {x:0.25, z:-0.25}];
+        offsets.forEach(pos => {
+            const foot = new THREE.Mesh(footGeo, footMat);
+            foot.position.set(pos.x, 0.09, pos.z);
+            foot.castShadow = true;
+            creature.add(foot);
+            feet.push(foot);
+        });
+
+        /* =========================================================
+           6. MEMORY-SAFE PARTICLE POOL (Zero GC Stutter)
+           ========================================================= */
+        const pPool = [];
+        const maxP = 40;
+        const pGeo = new THREE.DodecahedronGeometry(0.15, 0); // Low poly dust
+        const pMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); // Shared material
+
+        for (let i = 0; i < maxP; i++) {
+            const p = new THREE.Mesh(pGeo, pMat);
+            p.visible = false;
+            scene.add(p);
+            pPool.push({ mesh: p, life: 0, vel: new THREE.Vector3() });
+        }
+
+        function spawnDust(pos) {
+            for (let i = 0; i < maxP; i++) {
+                if (pPool[i].life <= 0) {
+                    const p = pPool[i];
+                    p.mesh.position.copy(pos);
+                    p.mesh.position.y = 0.1;
+                    p.mesh.position.x += (Math.random() - 0.5) * 0.5;
+                    p.mesh.position.z += (Math.random() - 0.5) * 0.5;
+                    p.vel.set((Math.random()-0.5)*0.8, Math.random()*1.5+0.5, (Math.random()-0.5)*0.8);
+                    p.life = 1.0;
+                    p.mesh.visible = true;
+                    p.mesh.scale.setScalar(1);
+                    break;
+                }
+            }
+        }
+
+        /* =========================================================
+           7. ZERO-DEFECT DYNAMIC TOUCH JOYSTICK
+           ========================================================= */
+        const touchZone = document.getElementById('touch-zone');
+        const joyBase = document.getElementById('joystick-base');
+        const joyKnob = document.getElementById('joystick-knob');
+        
+        let joyId = null;
+        let joyStart = { x: 0, y: 0 };
+        let joyDelta = { x: 0, y: 0 };
+        const maxR = 42; 
+
+        touchZone.addEventListener('pointerdown', e => {
+            if (joyId !== null) return; // Strict rejection of secondary touches
+            joyId = e.pointerId;
+            document.getElementById('tutorial').style.opacity = '0';
+            
+            // Binds touch so sliding off the screen edge doesn't break logic
+            try { touchZone.setPointerCapture(joyId); } catch(err) {}
+            
+            joyStart = { x: e.clientX, y: e.clientY };
+            joyBase.style.left = `${e.clientX}px`;
+            joyBase.style.top = `${e.clientY}px`;
+            joyBase.style.opacity = '1';
+            joyKnob.style.transition = 'none';
+            joyKnob.style.transform = `translate(-50%, -50%)`;
+        });
+
+        touchZone.addEventListener('pointermove', e => {
+            if (joyId !== e.pointerId) return;
+            
+            let dx = e.clientX - joyStart.x;
+            let dy = e.clientY - joyStart.y;
+            const dist = Math.hypot(dx, dy);
+            
+            if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+            
+            joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            joyDelta = { x: dx / maxR, y: dy / maxR }; // Normalized output -1 to 1
+        });
+
+        function handleJoyUp(e) {
+            if (joyId !== e.pointerId) return;
+            try { touchZone.releasePointerCapture(joyId); } catch(err) {}
+            joyId = null;
+            joyDelta = { x: 0, y: 0 };
+            
+            joyBase.style.opacity = '0';
+            joyKnob.style.transition = 'transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275)'; // Premium snapback
+            joyKnob.style.transform = `translate(-50%, -50%)`;
+        }
+
+        touchZone.addEventListener('pointerup', handleJoyUp);
+        touchZone.addEventListener('pointercancel', handleJoyUp);
+
+        // Action Button Physics Logic
+        let isJumping = false;
+        let jumpVelocity = 0;
+        document.getElementById('jump-btn').addEventListener('pointerdown', e => {
+            e.stopPropagation(); // Stop from leaking to background
+            if (!isJumping) {
+                isJumping = true;
+                jumpVelocity = 14.0;
+                visualGroup.scale.set(0.7, 1.4, 0.7); // Organic anticipation stretch
+            }
+        });
+
+        /* =========================================================
+           8. CORE GAME LOOP & MATH
+           ========================================================= */
+        const clock = new THREE.Clock();
+        let time = 0;
+        let walkTime = 0;
+        let blinkTimer = 3.0;
+
+        // Precompute Isometric Camera Vectors for flawless UI-to-World mapping
+        const camForward = new THREE.Vector3(-1, 0, -1).normalize();
+        const camRight = new THREE.Vector3(1, 0, -1).normalize();
+
+        function lerpAngle(start, end, t) {
+            let d = end - start;
+            while (d > Math.PI) d -= Math.PI * 2;
+            while (d < -Math.PI) d += Math.PI * 2;
+            return start + d * t;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1); // Prevents lag explosions
+            time += dt;
+
+            const inputMag = Math.sqrt(joyDelta.x**2 + joyDelta.y**2);
+            const isMoving = inputMag > 0.05;
+
+            // A. MOVEMENT & ROTATION
+            if (isMoving) {
+                walkTime += dt * 15 * inputMag;
+                const speed = 8.0;
+                
+                // Map joystick perfectly to Isometric Camera Plane
+                const moveVec = new THREE.Vector3();
+                moveVec.addScaledVector(camRight, joyDelta.x);
+                moveVec.addScaledVector(camForward, -joyDelta.y); // Negative Y is push UP
+                if (moveVec.length() > 1) moveVec.normalize();
+                
+                creature.position.x += moveVec.x * speed * dt;
+                creature.position.z += moveVec.z * speed * dt;
+
+                // Clamp Boundaries
+                creature.position.x = THREE.MathUtils.clamp(creature.position.x, -100, 100);
+                creature.position.z = THREE.MathUtils.clamp(creature.position.z, -100, 100);
+
+                // Smooth Rotation
+                const targetAngle = Math.atan2(moveVec.x, moveVec.z);
+                creature.rotation.y = lerpAngle(creature.rotation.y, targetAngle, dt * 15);
+
+                // Procedural Walk Animation (Bobbing and Tilting)
+                visualGroup.position.y = Math.abs(Math.sin(walkTime)) * 0.12;
+                visualGroup.rotation.z = Math.sin(walkTime * 0.5) * 0.08;
+                visualGroup.rotation.x = Math.sin(walkTime) * 0.05;
+
+                // Quadruped Leg Cycle
+                feet[0].position.set(-0.25, 0.09 + Math.max(0, Math.sin(walkTime))*0.2, 0.25 + Math.sin(walkTime)*0.15); // FL
+                feet[3].position.set(0.25, 0.09 + Math.max(0, Math.sin(walkTime))*0.2, -0.25 + Math.sin(walkTime)*0.15); // BR
+                feet[1].position.set(0.25, 0.09 + Math.max(0, -Math.sin(walkTime))*0.2, 0.25 - Math.sin(walkTime)*0.15); // FR
+                feet[2].position.set(-0.25, 0.09 + Math.max(0, -Math.sin(walkTime))*0.2, -0.25 - Math.sin(walkTime)*0.15); // BL
+
+                leafGroup.rotation.z = Math.sin(walkTime) * 0.15;
+                if (Math.random() < 0.2 * inputMag) spawnDust(creature.position);
+            } else {
+                walkTime = 0;
+                // Idle Breathing & Smooth Interpolation back to rest
+                visualGroup.position.y = THREE.MathUtils.lerp(visualGroup.position.y, Math.sin(time * 3) * 0.03, dt * 10);
+                visualGroup.rotation.z = THREE.MathUtils.lerp(visualGroup.rotation.z, 0, dt * 10);
+                visualGroup.rotation.x = THREE.MathUtils.lerp(visualGroup.rotation.x, 0, dt * 10);
+                
+                feet.forEach((foot, i) => {
+                    const bx = i%2===0 ? -0.25 : 0.25;
+                    const bz = i<2 ? 0.25 : -0.25;
+                    foot.position.lerp(new THREE.Vector3(bx, 0.09, bz), dt * 12);
+                });
+                leafGroup.rotation.z = THREE.MathUtils.lerp(leafGroup.rotation.z, Math.sin(time * 2) * 0.05, dt * 10);
+            }
+
+            // B. JUMP PHYSICS & SQUASH
+            if (isJumping) {
+                jumpVelocity -= 40 * dt; // Gravity
+                creature.position.y += jumpVelocity * dt;
+                
+                if (creature.position.y <= 0) {
+                    creature.position.y = 0;
+                    isJumping = false;
+                    for(let i=0; i<8; i++) spawnDust(creature.position);
+                    visualGroup.scale.set(1.4, 0.6, 1.4); // Hard impact squash
+                }
+            } else {
+                // Return to Idle Breathing Scale smoothly
+                const ty = 1 + Math.sin(time * 3) * 0.02;
+                const txz = 1 - Math.sin(time * 3) * 0.01;
+                visualGroup.scale.x = THREE.MathUtils.lerp(visualGroup.scale.x, txz, dt * 15);
+                visualGroup.scale.y = THREE.MathUtils.lerp(visualGroup.scale.y, ty, dt * 15);
+                visualGroup.scale.z = THREE.MathUtils.lerp(visualGroup.scale.z, txz, dt * 15);
+            }
+
+            // Expressive Eye Blinking
+            blinkTimer -= dt;
+            if (blinkTimer <= 0) {
+                leftEye.scale.y = rightEye.scale.y = 0.1;
+                if (blinkTimer <= -0.1) {
+                    leftEye.scale.y = rightEye.scale.y = 1;
+                    blinkTimer = 2 + Math.random() * 4;
+                }
+            }
+
+            // Contact Shadow Updates
+            blobShadow.position.x = creature.position.x;
+            blobShadow.position.z = creature.position.z;
+            blobShadow.material.opacity = Math.max(0.02, 0.25 - (creature.position.y * 0.06));
+            blobShadow.scale.setScalar(Math.max(0.4, 1 - (creature.position.y * 0.15)));
+
+            // C. PARTICLES & ENVIRONMENT
+            clouds.rotation.y += dt * 0.01; // Sweeping clouds
+            for (let i = 0; i < maxP; i++) {
+                const p = pPool[i];
+                if (p.life > 0) {
+                    p.mesh.position.addScaledVector(p.vel, dt);
+                    p.life -= dt * 2.5;
+                    p.mesh.scale.setScalar(Math.max(0, p.life));
+                    if (p.life <= 0) p.mesh.visible = false;
+                }
+            }
+
+            // D. FLAWLESS CINEMATIC CAMERA TRACKING
+            // Only Lerp X and Z. Leaving Y fixed prevents nausea/jittering when player jumps!
+            cameraTarget.x = THREE.MathUtils.lerp(cameraTarget.x, creature.position.x, dt * 5.0);
+            cameraTarget.z = THREE.MathUtils.lerp(cameraTarget.z, creature.position.z, dt * 5.0);
+            
+            camera.position.copy(cameraTarget).add(camOffset);
+            camera.lookAt(cameraTarget);
+
+            // Light rigorously tracks camera target ensuring High-Res shadows never pop
+            dirLight.position.set(cameraTarget.x + 15, 30, cameraTarget.z + 15);
+            dirLight.target.position.copy(cameraTarget);
+            dirLight.target.updateMatrixWorld();
+
+            renderer.render(scene, camera);
+        }
+
+        /* =========================================================
+           9. RESPONSIVE RESIZE
+           ========================================================= */
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Ignite the Engine
+        animate();
+    </script>
+</body>
+</html>
